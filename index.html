@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IIM Jammu Composite Score Calculator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-start sm:items-center justify-center p-2 sm:p-4">
+
+  <div class="bg-white shadow-xl rounded-2xl p-4 sm:p-6 w-full max-w-xl">
+    <h1 class="text-xl sm:text-2xl font-bold mb-3 sm:mb-4 text-center sm:text-left">IIM Jammu Composite Score Calculator</h1>
+
+    <div id="errorBox" class="hidden mb-3 p-3 rounded-lg bg-red-50 text-red-700 text-sm"></div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+      <input id="candidateName" type="text" placeholder="Candidate Name" class="input sm:col-span-2" />
+      <input id="cat" type="number" placeholder="CAT Percentile" class="input" />
+
+      <div class="sm:col-span-2">
+        <label class="text-sm font-medium">Personal Interview (PI)</label>
+        <p class="text-xs text-gray-500 mb-1">Rate yourself on this scale (0–30)</p>
+        <input id="pi" type="range" min="0" max="30" step="0.5" value="15" class="w-full" oninput="piValue.innerText=this.value" />
+        <div class="text-right text-sm">Value: <span id="piValue">15</span></div>
+      </div>
+
+      <input id="tenth" type="number" placeholder="10th %" class="input" />
+      <input id="twelfth" type="number" placeholder="12th %" class="input" />
+      <input id="grad" type="number" placeholder="Graduation %" class="input" />
+      <input id="workex" type="number" placeholder="Work Ex (months)" class="input" />
+
+      <select id="gender" class="input sm:col-span-2">
+        <option value="male">Male</option>
+        <option value="female">Female</option>
+        <option value="transgender">Transgender</option>
+      </select>
+
+      <select id="category" class="input sm:col-span-2">
+        <option value="general">General</option>
+        <option value="ews">EWS</option>
+        <option value="nc-obc">NC-OBC</option>
+        <option value="sc">SC</option>
+        <option value="st">ST</option>
+        <option value="pwd">PWD</option>
+      </select>
+    </div>
+
+    <button id="calcBtn" onclick="calculate()" class="mt-4 w-full bg-black text-white py-3 rounded-xl">Calculate Score</button>
+    <button id="refreshBtn" onclick="location.reload()" class="mt-2 w-full bg-red-600 text-white py-3 rounded-xl hidden">Refresh / Edit</button>
+
+    <div id="result" class="mt-6">
+      <div id="scorecardBody"></div>
+    </div>
+  </div>
+
+<script>
+const slab10=p=>p<=60?0:p<=70?.5:p<=80?1:p<=90?1.5:2;
+const slab12=p=>p<=60?0:p<=70?1:p<=80?1.5:p<=90?2:p<=95?2.5:3;
+const slabGrad=p=>p<=60?0:p<=70?1:p<=80?1.5:p<=85?2:p<=90?3:p<=95?4:5;
+const workEx=m=>m<=12?0:m<=18?4:m<=24?7:m<=36?10:m<=48?7:m<=60?4:0;
+
+function showError(msg){
+  errorBox.innerText = msg;
+  errorBox.classList.remove('hidden');
+}
+
+let scenarioMode = false;
+
+function calculate(){
+  errorBox.classList.add('hidden');
+
+  if(!cat.value || !tenth.value || !twelfth.value || !grad.value){
+    showError('Please fill CAT percentile and all academic percentages.');
+    return;
+  }
+
+  const catPercentile = parseFloat(cat.value);
+  if(catPercentile < 0 || catPercentile > 100){
+    showError('CAT percentile must be between 0 and 100.');
+    return;
+  }
+
+  document.querySelectorAll('input,select').forEach(e=>{
+    if(e.id !== 'pi') e.disabled=true;
+  });
+
+  calcBtn.classList.add('hidden');
+  refreshBtn.classList.remove('hidden');
+
+  scenarioMode = true;
+  computeAndRender();
+}
+
+function computeAndRender(){
+  const name=candidateName.value||'Candidate';
+  const catPercentile=parseFloat(cat.value);
+  const piVal=parseFloat(pi.value);
+
+  const acad=slab10(tenth.value)+slab12(twelfth.value)+slabGrad(grad.value);
+  const work=workEx(parseInt(workex.value)||0);
+  const diversity=gender.value!=='male'?8:0;
+  const catScore=0.42*catPercentile;
+  const final=catScore+piVal+acad+work+diversity;
+
+  const cutoffs={GENERAL:65.9452,EWS:61.7977,'NC-OBC':60.546,SC:51.2257,ST:18.7744,PWD:24.8619};
+  const cutoff=cutoffs[category.value.toUpperCase()];
+
+  let verdict='Low chance of conversion (Waiting List)';
+  let badge='border-red-600 text-red-700 bg-red-50';
+  if(final>=cutoff+5){verdict='Strong chance of conversion';badge='border-green-600 text-green-700 bg-green-50';}
+  else if(final>=cutoff){verdict='Chances of conversion';badge='border-yellow-600 text-yellow-700 bg-yellow-50';}
+
+  scorecardBody.innerHTML=`
+    <p><b>Name:</b> ${name}</p>
+    <p><b>Category:</b> ${category.value.toUpperCase()}</p>
+
+    <div class="mt-4 space-y-2">
+      ${bar('CAT Score',catScore,42)}
+      ${bar('PI Score',piVal,30)}
+      ${bar('Profile Score',acad+work+diversity,28)}
+    </div>
+
+    <p class="mt-4 text-lg font-bold">Final Composite Score: ${final.toFixed(2)} / 100</p>
+    <span class="inline-block mt-3 px-4 py-2 rounded-lg font-bold uppercase border ${badge}">${verdict}</span>
+    <p class="mt-3 text-xs text-gray-500">Scenario mode enabled: adjust PI slider to see live impact.</p>
+  `;
+}
+
+pi.addEventListener('input',()=>{
+  piValue.innerText = pi.value;
+  if(scenarioMode) computeAndRender();
+});
+
+function bar(label,val,max){
+  const pct=Math.min((val/max)*100,100);
+  return `<div>
+    <div class="flex justify-between text-sm"><span>${label}</span><span>${val.toFixed(2)} / ${max}</span></div>
+    <div class="w-full bg-gray-200 rounded-full h-2">
+      <div class="h-2 rounded-full bg-black" style="width:${pct}%"></div>
+    </div>
+  </div>`;
+}
+</script>
+
+<style>
+.input{border:1px solid #ccc;border-radius:.75rem;padding:.5rem;width:100%}
+</style>
+</body>
+</html>
